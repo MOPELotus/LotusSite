@@ -5,8 +5,9 @@
 ## 安装与运行
 
 - [安装与部署](https://github.com/MOPELotus/Lotus-ReFactor/blob/main/docs/installation.md)
-- [初始化](https://github.com/MOPELotus/Lotus-ReFactor/blob/main/docs/initialization.md)
-  - [工具链-BBDown/ffmpeg/aria2](https://github.com/MOPELotus/Lotus-ReFactor/blob/main/docs/features/tools.md)
+- [初始化与开机自动维护](https://github.com/MOPELotus/Lotus-ReFactor/blob/main/docs/initialization.md)
+  - [工具链-TuneWeave/FFmpeg](https://github.com/MOPELotus/Lotus-ReFactor/blob/main/docs/features/tools.md)
+- [主人独立管理面板](https://github.com/MOPELotus/Lotus-ReFactor/blob/main/docs/miyoushe.md#主人配置)
 
 ## 账号、Profile 与安全
 
@@ -15,12 +16,15 @@
 - [验证码链](https://github.com/MOPELotus/Lotus-ReFactor/blob/main/docs/captcha.md)
 - [权限系统](https://github.com/MOPELotus/Lotus-ReFactor/blob/main/docs/permissions.md)
 - [远程 spawn](https://github.com/MOPELotus/Lotus-ReFactor/blob/main/docs/remote-spawn.md)
+- [代操作与批量执行](https://github.com/MOPELotus/Lotus-ReFactor/blob/main/docs/execute.md)
 
-## 签到
+## 米游社功能
 
+- [米游社用户功能页](https://github.com/MOPELotus/Lotus-ReFactor/blob/main/docs/miyoushe.md)
 - [签到与调度总览](https://github.com/MOPELotus/Lotus-ReFactor/blob/main/docs/checkin.md)
   - [自动签到-多 profile](https://github.com/MOPELotus/Lotus-ReFactor/blob/main/docs/features/checkin.md)
   - [签到调度-随机与固定](https://github.com/MOPELotus/Lotus-ReFactor/blob/main/docs/features/scheduler.md)
+- [米游币兑换-商品与定时预约](https://github.com/MOPELotus/Lotus-ReFactor/blob/main/docs/features/coin-shop.md)
 
 ## 游戏数据查询
 
@@ -33,6 +37,7 @@
   - [队伍伤害-原神](https://github.com/MOPELotus/Lotus-ReFactor/blob/main/docs/features/team-damage-genshin.md)
   - [队伍伤害-星铁](https://github.com/MOPELotus/Lotus-ReFactor/blob/main/docs/features/team-damage-starrail.md)
   - [挑战查询-图鉴期数](https://github.com/MOPELotus/Lotus-ReFactor/blob/main/docs/features/challenge-query.md)
+  - [前瞻兑换码-官方活动与有效期](https://github.com/MOPELotus/Lotus-ReFactor/blob/main/docs/features/redeem-codes.md)
 
 ## 图鉴与成就
 
@@ -43,6 +48,8 @@
 ## 媒体、外部任务与群管理
 
 - [B 站解析与下载](https://github.com/MOPELotus/Lotus-ReFactor/blob/main/docs/bilibili.md)
+- [抖音作品解析与下载](https://github.com/MOPELotus/Lotus-ReFactor/blob/main/docs/douyin.md)
+- [点歌与音乐登录](https://github.com/MOPELotus/Lotus-ReFactor/blob/main/docs/music.md)
 - [网易云合伙人-自动任务](https://github.com/MOPELotus/Lotus-ReFactor/blob/main/docs/features/netease-partner.md)
 - [群管理-成员导出与退群清理](https://github.com/MOPELotus/Lotus-ReFactor/blob/main/docs/features/group-manager.md)
 

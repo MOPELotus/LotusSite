@@ -19,6 +19,27 @@ GET /v1/capabilities?platform=netease
 
 显式上游会话撤销使用 `POST /v1/auth/session/revoke`，汽水与酷我声明 `session_revocation` 能力。支持服务器账户、调用方凭据以及同次登录的 `both`；成功结果区分请求后确认失效、原已失效和本地无别名，不以本地删除代替上游确认。完整请求、状态及未确认错误说明见[会话管理](https://github.com/MOPELotus/TuneWeave/blob/main/docs/authentication.md#会话管理)。
 
+## 客户端兼容性声明
+
+发行清单 `release-manifest.json` 使用 `api_version: "v1"` 表示 API 路由版本，使用独立的 `compatibility_profiles` 数组声明客户端契约兼容性。两者含义不同，服务程序的 SemVer 版本号也不能代替兼容性声明。
+
+```json
+{
+  "api_version": "v1",
+  "compatibility_profiles": ["tuneweave-http-v1"]
+}
+```
+
+`tuneweave-http-v1` 承诺：在后续仍声明该 profile 的发行版中，保留本契约现有的 HTTP v1 路由、请求和响应字段的类型、必填性及含义，统一成功／错误信封、资源引用、调用方凭据归属与传递方式、账户代际及过期结果处理，以及媒体 URL／请求头、时间轴和 Uni 歌单语义，兼容按本文档调用的已有客户端。新增可选响应字段、路由或能力不要求客户端升级；客户端应忽略未知响应字段与未知能力标识，不自动调用未知能力。
+
+该声明不保证上游音乐平台、地区、权益、登录会话或每项能力始终可用。运行实例是否注册平台及其实际能力仍以 `/v1/capabilities` 为准；规范化错误必须继续处理。`/healthz` 的存活和服务版本也不是完整的兼容性测试。
+
+破坏上述既有客户端契约时必须使用新的 profile；只有实现同时兼容旧契约时，才能继续保留旧 profile。普通服务版本更新不修改 profile，不能仅因 API 路径仍为 `/v1` 而保留不再兼容的声明。契约常量统一位于 `scripts/release_manifest.py`；修改版本或发布资产后运行 `python3 scripts/release_manifest.py --write` 更新清单，CI 验证其与常量一致，发布流程从同一常量生成随资产发布的清单。
+
+数组为必填的 1–16 个不重复标识，每个标识长 1–64 个 ASCII 字符，以小写字母或数字开头，其余只允许小写字母、数字、`.`、`_`、`-`。客户端只在可信、与目标发行资产绑定的清单声明了自己支持的 profile 时，才能据此自动升级；合法但未知的 profile 不构成兼容证明。缺少该字段的历史清单应标记“兼容性未声明”，保留当前服务；可为已经独立验证的历史版本保留明确且有限的回退规则，不应从版本大小或 `api_version` 推断未来发行版兼容。字段畸形或重复不能降级成历史回退。
+
+本声明是新发行元数据机制，不追溯修改已经发布的历史清单或运行中的服务。软件更新工具还应区分自己管理的本地安装与外部服务；本机地址或健康检查成功不授予替换、停止外部服务的权限。Mod 与服务分别更新时应分别报告结果，不应把独立安装与需要重启的生效时机描述为原子事务。
+
 ## 听歌历史
 
 `GET /v1/account/history` 返回平台的听歌历史模型（歌曲、播放次数和可选评分），与下面的最近歌曲/专辑/歌单记录是独立能力。`period` 默认为 `all_time`，可用 `all`、`all_time` 或 `week`；`limit` 默认为 30，范围 1–100；`offset` 默认为 0。需要已选择的服务器账号或 `X-TuneWeave-Credential`。
@@ -135,6 +156,10 @@ Minecraft 客户端直接与 TuneWeave 通信，凭据按[登录与凭证](https
 }
 ```
 
+网络和解析失败在 `error.message` 中保留脱敏后的底层原因，便于只显示消息的机器人直接定位；`error.details.source_chain` 提供有界原因链，JSON 错误还包含 `json_line`、`json_column` 和 `json_category`。请求编号、原有错误码与凭据归属保持不变。日志保留同一脱敏原因链；不会返回完整请求 URL、Cookie、令牌或被拒绝的 JSON 字符串值。SDK 可用 `with_source` / `with_json_source` 为错误追加这些诊断，平台业务提示可用 `with_upstream_message` 追加。
+
+上游有可用诊断时，`error.details.upstream_code` 是平台业务码（数字或字符串，保留前导零），`upstream_message` 是脱敏后的原始提示，`upstream_http_status` 是上游 HTTP 状态。上游可能以 HTTP 200 返回业务失败，因此这两个码独立；调用方仍按 TuneWeave 的 `error.code` 和 `error.retryable` 决策。旧字段如 `platform_code` 保留。只展示一行的客户端应使用 `error.message`；排查时连同 `meta.request_id` 记录诊断字段。没有上游原因时不补造。
+
 | HTTP | `error.code` | 说明 |
 | ---: | --- | --- |
 | 400 | `invalid_request` | 参数、引用或请求体无效 |
@@ -244,7 +269,13 @@ Minecraft 客户端直接与 TuneWeave 通信，凭据按[登录与凭证](https
 
 媒体 URL 可能短期有效。客户端应遵守 `expires_at`，并在下载或播放请求中带上 `headers`。302 跳转无法携带这些请求头；需要请求头时使用 JSON 端点。
 
+固定官方接口返回的媒体地址按 HTTP(S) URL 校验，不以静态 CDN 域名、固定端口、签名字段名或目录层数判断是否可播放。域名、非标准端口、合法路径与签名查询参数可随上游调度变化；仅返回地址的入口不会因此拒绝已获授权的音源。账号登录回跳、上传、签名服务和服务端主动访问的 API／CDN 网络范围继续单独校验。媒体身份、实际编码、加密及权限校验保留；资源数量、响应字节数和总时限继续有界。
+
+B站播放清单对重复格式、重复音质、相同音轨、语言项及备用 URL 保留首次出现项，仍保留不同编码和不同资源变体；音质描述先与原始音质序列配对再去重，避免错配。展示描述缺失时回退到格式名；空的格式分隔项、不可用的可选备用地址和无法解释的过期提示不会使有效主资源整批失败。
+
 ## 搜索与目录
+
+B站视频搜索使用 `GET /v1/search?platform=bilibili&type=video&q=关键词`。混合结果先按条目类型分类，仅映射支持的视频类型；课程、活动及其他未支持的卡片不影响同页正常视频，视频本身的身份和字段仍严格校验。分页总数保留上游值，不将其解释为过滤后的视频数量。临时网络、超时及可重试服务端错误在每个搜索端点最多请求三次，重试前依次等待 1、2 秒，单次请求最多 6 秒、整个重试阶段最多 20 秒。参数、鉴权、解析错误及明确限流不会反复请求；既有 WBI 风控兼容分支保留。
 
 酷狗统一搜索支持 `type=track`、`type=album`、`type=artist`、`type=playlist` 和 `type=mv`，例如 `GET /v1/search?platform=kugou&type=album&q=周杰伦&offset=17&limit=25`。新增目录搜索按上游每页 20 条读取，`limit` 为 1–100，一次最多读取 6 个搜索页；分页 `total` 是上游报告的可搜索结果数。末页、越界空页、重复结果及跨页总数变化会分别处理，不以缺失字段或上游失败返回空成功。
 
@@ -254,7 +285,9 @@ Minecraft 客户端直接与 TuneWeave 通信，凭据按[登录与凭证](https
 
 汽水统一搜索支持 `type=track`、`type=album`、`type=playlist` 和 `type=artist`，例如 `GET /v1/search?platform=soda&type=album&q=周杰伦&offset=17&limit=25`。专辑、歌单和歌手保留各自的结果类型、资源引用与元数据；`limit` 为 1–100，统一分页可跨越上游每页 20 条的边界。未指定账户时使用原有匿名 Android 入口，不读取默认登录凭据；显式 `account=personal`、`account=default` 或调用方凭据使用官方 PC 账户搜索。四种类型均只接受默认 `variant`，不接受外部 `search_id`、高亮、选择器或视频筛选。缺失的曲目总数保持未知，响应中的分页 `total` 不从单页数量推测。
 
-账户搜索先独立核验 UID，再在同一次登录与搜索 ID 下读取所需分页；后续请求使用已接受的 Cookie 更新。上游游标步长可能大于实际条目数，因此从游标 0 开始，跟随后续游标并累计有效条目后再应用统一 offset；继续页的游标必须推进，稀疏页及有推进游标的空页可继续。每页最多 20 项，单次最多 128 页、每页 1 MiB、累计 16 MiB，账户核验及分页总期限 45 秒；offset 加 limit 不得超过 2560，超出预算不返回部分结果。退出、重新登录、换号、错误后页、坏条目、凭据反射、空响应或异常状态均不返回部分结果，失败也不回退匿名。成功时调用方获得最终更新凭据；失败、超时或取消清除待发调用方更新。响应和分页元数据标记 `backend=official_pc_account_search`、`authenticated=true`、`source_user_id`，相关 HTTP 响应为 `no-store`。这些字段说明请求来源，不保证搜索个性化或歌曲可播；播放仍需要独立授权。公开实测已覆盖 PC 专辑、歌手与歌单分页，歌曲 PC 入口匿名返回空响应，真实账户下四种搜索及权益仍待最终验收。
+汽水匿名歌曲搜索遇到 Android 上游返回 HTTP 200 空响应时，若已配置[汽水签名服务](https://github.com/MOPELotus/TuneWeave/blob/main/docs/authentication.md#汽水官方签名服务)，会从第一页重新使用签名的 PC 搜歌接口。它只使用进程内独立的匿名设备身份，不发送账号 Cookie 或读取默认登录凭据；结果标记 `backend=official_pc_signed_track_search`。签名回退按上游游标读取，最多 6 页、总期限 45 秒。不配签名器时，空响应仍返回 `502 upstream_error`，并提供 `upstream_http_status` 和 `upstream_response_empty: true`。回退失败时返回 PC 路径失败的诊断，附带 `android_search_empty: true`。上游明确返回无匹配歌曲时正常返回空结果；明确要求额外验证时不会切换入口。
+
+账户搜索先独立核验 UID，再在同一次登录与搜索 ID 下读取所需分页；后续请求使用已接受的 Cookie 更新。上游游标步长可能大于实际条目数，因此从游标 0 开始，跟随后续游标并累计有效条目后再应用统一 offset；继续页的游标必须推进，稀疏页及有推进游标的空页可继续。每页最多 20 项，单次最多 128 页、每页 1 MiB、累计 16 MiB，账户核验及分页总期限 45 秒；offset 加 limit 不得超过 2560，超出预算不返回部分结果。退出、重新登录、换号、错误后页、坏条目、凭据反射、空响应或异常状态均不返回部分结果，失败也不回退匿名。成功时调用方获得最终更新凭据；失败、超时或取消清除待发调用方更新。响应和分页元数据标记 `backend=official_pc_account_search`、`authenticated=true`、`source_user_id`，相关 HTTP 响应为 `no-store`。这些字段说明请求来源，不保证搜索个性化或歌曲可播；播放仍需要独立授权。公开实测已覆盖 PC 专辑、歌手与歌单分页，歌曲 PC 入口在匿名且未签名时返回空响应，真实账户下四种搜索及权益仍待最终验收。
 
 咪咕统一搜索支持 `type=track`、`type=album`、`type=playlist` 和 `type=artist`，例如 `GET /v1/search?platform=migu&type=album&q=周杰伦&offset=17&limit=25`。目录搜索的 `limit` 为 1–100，按每个上游页 20 条跨页读取，一次最多 6 页；结果保留原顺序和位置，分页 `total` 保持未知。缺失的曲目、专辑或 MV 数量不会补成 0。歌单的创建者名称保留在 `creator`，实际用户身份如有提供则在 `extensions.owner_id`，不会伪装成歌手引用；公开搜索也不推断当前账户是否收藏。仅支持默认 `variant`，拒绝未支持的筛选选项；歌曲搜索可在显式账户核验后读取公共候选，其他目录搜索仍拒绝账户别名和调用方凭证。歌手详情与完整歌曲／专辑目录使用下述独立入口。咪咕现已接入普通密码与短信登录、凭证导入、账户资料和会话管理，见[登录与凭证](https://github.com/MOPELotus/TuneWeave/blob/main/docs/authentication.md)；已接入图形验证、密码二次短信、会员资料、自建／收藏歌单目录、账户歌单及喜欢内容、喜欢／取消喜欢、歌单收藏／取消收藏、本人普通歌单创建／改名／删除、标签顺序调整与曲目增删，以及账户歌单和喜欢集合的 Uni 导入；账户歌曲播放与可用性见下文；独立账户下载已接入普通非加密歌曲的授权候选链，支持范围与真实兼容性待验收的边界见[账户媒体说明](https://github.com/MOPELotus/TuneWeave/blob/main/docs/authentication.md#咪咕账户歌曲与播放授权)；其他个人库及剩余验证分支仍在开发。
 
@@ -449,7 +482,7 @@ GET /v1/tracks/{ref}/stream?quality=lossless&playback_platform=qq&fallback=true&
 
 歌曲播放默认同时启用解锁阶段。对网易云音乐歌曲，服务端先尝试原始音源；原始 URL 缺失、只有试听片段或权益不足时，再按首选平台、手动回退平台和公开音源顺序匹配。默认公开音源顺序为 QQ 音乐、酷狗、酷我、咪咕、汽水。`unblock=false` 才会关闭该附加阶段；`fallback=false` 不会关闭默认解锁，这是两个独立控制项。`source` 可以把某个公开音源提升到解锁阶段首位，但不会改变歌曲的原始引用。
 
-网易云返回的 `m数字.music.126.net` 媒体 URL 会同时提供兼容的 `m数字c.music.126.net` URL 和原始 URL，调用方应按 `url`、`backup_urls` 顺序尝试；重定向端点会发送 `Referrer-Policy: no-referrer`，避免网易 CDN 因来源页拒绝播放。服务端不会接受调用方注入的媒体 URL、代理或请求头。
+网易云歌曲的 JSON 响应以平台原始地址为 `url`。对标准的 `m数字.music.126.net` 地址，如果原址是 HTTP，先提供同主机 HTTPS 备选，再提供旧 `m数字c.music.126.net` HTTPS 备选；原址是 HTTPS 时仅添加旧兼容主机。备选保留原签名路径和查询，不保证每个 CDN 均可完整读取。播放的备选在 `backup_urls`，下载的备选在 `extensions.backup_urls`（包含由播放回退构造的下载结果）。原生调用方可按顺序尝试；浏览器可选择可用 HTTPS 地址。网易云歌曲的单地址重定向在存在同址 HTTPS 备选时使用它，并继续发送 `Referrer-Policy: no-referrer`。服务端不会接受调用方注入的媒体 URL、代理或请求头。
 
 歌曲下载端点接受相同的 `playback_platform`、`fallback`、`fallback_platforms`、`unblock` 和 `source` 控制项。服务端优先使用原平台提供的完整下载 URL；原生下载不可用时复用统一播放解析链，并将实际来源、匹配结果和尝试记录写入下载响应。显式指定其他 `source` 时直接解析该公开音源；仅取得试听片段时不会将其作为完整下载返回。
 
@@ -577,6 +610,8 @@ Concept 账户批量删除普通自建歌单时，2–100 个不同目标使用�
 汽水 `DELETE /v1/playlists/{reference}` 支持删除单个本人自建歌单，使用所选账户或调用方凭据。删除前从完整的本人自建歌单目录确认目标及 owner UID；随后向官方 PC `MDeletePlaylists` 单次提交该 ID，并要求完整 Created 目录的 ID 集合只少了目标歌单。当前不支持一个 SDK 批次删除多个汽水歌单。ACK 丢失或完整读回未确认时返回 `write_outcome=unconfirmed`，不可自动重试；响应为 `no-store`。
 
 汽水本人普通歌单支持 `POST`／`DELETE /v1/playlists/{reference}/tracks`，以及 `/items` 的 `kind=track`。每次最多提交 100 个不同的汽水歌曲引用，只发送官方 PC `MAppendPlaylistMedia` 或 `DeletePlaylistMedia` 接受的 `playlist_id` 与 `media[{id,type:"track"}]`；添加按请求顺序追加，删除请求引用的全部出现次数。写入前必须从完整 Created 目录和完整歌单曲目中确认所选账户及普通歌单身份；写入后再完整读取曲目和 Created 目录，核对有序条目、目标歌单资料与本人 Created 目录 ID 集合。上游可能按首曲自动更新派生封面；结果扩展 `playlist_cover_changed` 表示读回确认的封面是否变化，其他歌单资料仍须保持不变。视频、喜欢／系统歌单和不完整读取不支持；上游 ACK 或完整读回不能确认时返回 `write_outcome=unconfirmed`，不可自动重试。操作使用指定服务器账户或调用方凭据，响应为 `no-store`；已完成真实账户加歌、删歌及完整读回验收。
+
+QQ 本人自建目录内的歌单支持 `PUT /v1/playlists/{reference}/tracks/order`。用 `refs` 或 `ids` 提交全部当前曲目的新顺序，支持数字 ID 或 MID。写入前检查所选账户、每页歌单归属和完整曲目；只发送一次 `SeqSonglist`，完整读回确认后才报告成功。相同顺序不写入；QQ 未提供可区分重复曲目的条目 ID，因此需要改变顺序且存在重复曲目时不写入。写入可能已发送但未获确认时，返回 `write_outcome=unconfirmed`、`retryable=false`。响应为 `no-store`。
 
 汽水本人普通歌单也支持 `PUT /v1/playlists/{reference}/tracks/order`，`refs` 或 `ids` 必须给出当前完整曲目顺序，重复歌曲按出现次数保留。实现使用官方排序请求体 `{playlist_id, media:[{id,type:"track"}]}`、PC 应用参数、请求体 MD5 头和所选账户 Cookie；只接受显式成功状态，若回执带有歌单 ID 或媒体顺序，也必须与请求一致。写入前验证完整 Created 目录、所选账户 UID、普通自建歌单及输入引用与当前曲目多重集一致；写入后用同一账户完整读回歌单顺序及 Created 目录 ID 集合确认结果。相同顺序不发送写入；其他变体、喜欢／系统歌单、空排列及不完整读取不支持。写入一旦发送不重试；ACK 或回读不符返回 `write_outcome=unconfirmed`、`retryable=false`。响应为 `no-store`；真实账户排序及临时歌单清理闭环已验收。
 
@@ -836,3 +871,55 @@ MV 播放使用 `GET /v1/videos/migu:{contentId}/stream?type=mv&resolution=auto`
 历史读取先确认期号属于该榜单，再核对该期详情，固定榜单和期号读完全部物理页后提供统一窗口。未知期号返回 `ResourceNotFound`；上游退回当前期、身份或数量矛盾返回错误，不返回部分歌曲。显示名次可能跳号，`chart_rank` 保留上游名次，`chart_position` 表示从 0 开始的列表位置；`original_index`、`last_sort`、`last_original_index` 分别保留，不据此补造涨跌。
 
 期数和曲目读取均为公开来源，不接受账户或调用方凭据；每个上游响应限制 1 MiB，整个读取限制 45 秒。期数目录最多 100 个年份组、10000 个期号，歌曲最多 128 个物理页（每页 100 首）。完整读取和固定期号不代表上游提供不可变或原子快照，也不代表播放、下载权益。
+
+## 网易云 NEAPI 扩展传输
+
+`POST /v1/extensions/netease/api` 与 `/v1/extensions/netease/batch` 的 `protocol` 支持 `neapi`；其他传输方式保持原有语义。单请求示例为 `{"uri":"/api/search/get","protocol":"neapi","data":{"s":"周杰伦","type":1,"limit":2,"offset":0}}`，账户仍通过 `account` 或调用方凭据请求头选择。NEAPI 只接受不带查询串的 `/api/` 路径，业务参数放在 `data` 中。
+
+配置按需从官方接口取得，在当前 Provider 的内存中缓存并按官方期限更新，不写入临时目录或响应。请求与响应使用认证加密容器；配置和响应都限制字节数、解压大小及解析深度。官方当前省略的 Zstd 结束标记只在所有数据块完整时补齐，截断块仍返回错误。仅遇到明确的密钥版本拒绝状态时更新配置并重试一次，网络错误不会自动重发。源码中暴露的通用接口不代表调用账户具备相应业务权限。
+
+## QQ 歌手目录筛选
+
+`GET /v1/artists/qq:{mid}/tracks?order=time` 按最新顺序读取歌曲；`order=hot` 保留原热门默认值。专辑入口 `/v1/artists/qq:{mid}/albums` 新增同样的 `order`，以及 `album_type=0`（录音室）、`1`（现场）、`11`（EP）。MV 入口 `/videos` 支持 `order=hot|time` 与 `tag_id`；先通过 `/v1/artists/qq:{mid}/videos/tags` 获取平台实际标签。标签 ID `0` 可以表示全部。
+
+`/v1/artists/qq:{mid}/tabs/{tab}` 支持 `order=hot|time`；`album` Tab 可指定 `album_type`，`video` Tab 可指定 `tag_id`，这两类 Tab 还可设置 `include_categories=true`。未指定参数时保留原排序，跨目录的筛选会返回参数错误。SDK 对应 `ArtistCatalogFilter`、`artist_albums_filtered`、`artist_videos_filtered`、`artist_homepage_tab_filtered` 和 `artist_video_tags`；旧 SDK 方法的默认行为保持不变。
+
+## 网易云新版搜索与移动端建议
+
+`GET /v1/search?platform=netease&q=晴天&type=track&variant=modern` 读取新版单曲搜索；`type=lyric` 使用新的歌词搜索，结果仍为歌曲，并在扩展字段保留命中的歌词片段。仅这两种搜索类型支持 `modern`，旧默认、`legacy` 和 `cloud` 不变。`offset` 和 `limit` 支持分页；歌词端点的原始 `more` 不是页尾标志，统一分页根据其已验证的 `totalCount` 计算。
+
+`/v1/search/suggestions?platform=netease&client=mobile&q=周杰伦` 使用新版移动端联想，保留建议、推荐和原始卡片扩展。移动端音乐 Banner 使用官方 v3 入口；PC Banner 保留原入口。
+
+## 网易云每日风格推荐
+
+`GET /v1/recommendations/styles?platform=netease` 读取平台当前风格分类和标签；`GET /v1/recommendations/styles/selection?platform=netease&account=personal` 读取当前选择。`GET /v1/recommendations/styles/tracks` 读取风格歌曲，`GET /v1/extensions/netease/recommendations/daily-v1` 读取新版日推；这两个歌曲入口支持 `account`、`offset` 和 `limit=1..100`，先验证完整歌曲窗口再分页，保留重复歌曲。上述目录、选择和歌曲请求均需要登录，调用方凭证沿用统一请求头。
+
+更新风格使用 `PUT /v1/recommendations/styles/selection`，JSON 为 `{"platform":"netease","account":"personal","category_id":1,"tag_ids":[2]}`；ID 必须来自当前目录，选择 1–64 个不同标签且属于同一分类。请求先读取并验证目录，写入后读取所选标签确认，只有与请求一致才返回成功。操作总限时 45 秒，账户更换会拒绝迟到结果；写入发出后超时或回读失败会返回 `write_outcome=unconfirmed`，不自动重发。上述响应均为 `no-store`。
+
+### 网易云播客分类和账户收藏
+
+下表的 `platform` 默认为 `netease`。可用性可通过 `/v1/capabilities?platform=netease` 查询。
+
+| 路径 | SDK / 能力 | 返回内容 |
+| --- | --- | --- |
+| `GET /v1/podcasts/category-tree` | `podcast_category_tree` | 新版目录的父分类及其 `children`，保留上游顺序、包括“全部”在内的导航项及 ID 前导零。匿名可读。不替换 `/v1/podcasts/categories` 的平铺目录。 |
+| `GET /v1/account/recommendation-dislikes` | `recommendation_dislikes` / `recommendation_dislike_list` | 当前账户标记为“不感兴趣”的 `song_ids`、`artist_ids`、`podcast_ids`，以及上游提供时的 `checkpoint`。为读取操作，不提交反馈，也不改动 `/v1/account/dislikes` 的其他平台语义。 |
+| `GET /v1/account/podcasts/collected-feed` | `collected_podcast_feed` | 当前账户收藏的播客动态（Mlog），与订阅的电台、节目播放历史分别读取。结果含 `items`、`next_cursor`、`has_more`、`total`（上游未提供时为 `null`）。 |
+
+两条账户入口选择 `account=personal` 等服务端账户，省略时选择 `default`；也可使用调用方凭据，不能同时指定账户别名。成功和错误响应均为 `Cache-Control: no-store`。分类树不指定账户或调用方凭据时使用匿名身份，不读取已登录的默认账户。收藏动态第一页省略 `cursor`，下一页传上次 `next_cursor`；`limit` 为 1–100，默认 30。客户端应以 `has_more` 判定是否继续，不能用 `offset` 或通过总数推算游标。动态条目的 `feed_id` 是动态标识，不是电台或节目 ID；未提供时为 `null`。仅保留已知的展示扩展字段，`publish_time` 保留上游原值。
+
+咪咕 songId 专用查询：`GET /v1/extensions/migu/song-identifiers?song_id=1114323823` 返回 `song_id`、`content_id`、`copyright_id` 及以 contentId 为身份的 `track_ref`；`POST /v1/extensions/migu/songs/by-songid` 接受 `{"song_ids":["1114323823"]}`，返回完整歌曲。SDK 对应 `migu_song_identifiers`、`migu_tracks_by_song_ids`，能力为 `song_id_lookup`。这些入口使用公开来源，不接受账户或调用方凭据；songId 必须是正十进制字符串，一次 1–100 项，保留请求顺序和重复项。映射会核对购买状态入口提供的身份提示与歌曲详情，缺失或矛盾时返回错误，不跟随应用跳转地址，也不推断购买或播放权益。
+
+汽水榜单目录使用 `GET /v1/charts?platform=soda&view=summary`，`overview`、`modern` 返回同一组已知官方榜单。目录范围明确标记为 `curated_chart_ids`，包含热歌、新歌、欧美和音乐人榜，逐一读取实时官方详情，不声称涵盖所有榜单，也不把推荐歌单当作榜单。歌曲使用 `GET /v1/charts/soda:chart:7036274230471712007/tracks?limit=20&offset=0`；先验证完整榜单及曲目身份、总数，再应用本地分页，保留官方顺序。榜单数量按当前响应读取，不固定为 50；原始 `rank_type`、`rank_delta` 保留在歌曲扩展，不推断未提供的上期名次。仅支持当前期，拒绝账户和调用方凭据，匿名读取不需要签名辅助服务。
+
+汽水分类歌单：`GET /v1/playlists/tags?platform=soda` 返回已核验的 13 个推荐、曲风、语言与场景子频道，目录扩展为 `curated_sub_channels`。`GET /v1/playlists?platform=soda&catalog=tag&tag_id=14&limit=20&offset=0` 返回官方当前推荐窗口；每日推荐的 `tag_id=0`。它没有稳定游标，因此不支持非零 offset 或 hot/latest 排序，也不将上游 `has_more` 伪装为可续读分页；`total`、`next_offset` 保持未知，分页 `has_more=false`，原始标记在 `extensions.upstream_has_more`，窗口完整数量在 `window_count`。先验证整个响应再截取 limit，保留窗口内顺序和重复项；缺失曲目数量保持未知。使用公开来源，不接受账户或调用方凭据，不需要签名辅助服务。
+
+汽水最近播放：`GET /v1/account/history/tracks?platform=soda&account=personal&limit=20&offset=0`，SDK `recent_track_history`。支持服务端账户及调用方凭据；先验证所选账户，逐页沿官方游标读取至目标窗口，每页最多 100 项、最多 64 页，总时限 45 秒。limit 为 1–100，offset+limit 不超过 6,400；保留记录顺序及重复项，总数或游标矛盾时不返回部分结果。`played_at` 来自官方秒级播放起始时间，原值在 `play_start_timestamp_seconds`，未提供的设备保持未知。账户替换会拒绝迟到结果，凭据轮换只保存到原账户或返还原调用方，不借用其他会话。网易云最近记录的 offset=0 限制不变。
+
+汽水音乐墙：`GET /v1/extensions/soda/music-wall?account=personal` 读取本人，附加 `user_id=正十进制ID` 读取指定用户的官方可见音乐墙。SDK 为 `music_wall(user_id, account)`，能力为 `music_wall`。两种读取都需要所选账户；使用固定官方接口及默认实验参数，返回 `user_ref` 和 `content` 中的原生歌曲、标签、听歌时长、可见性及好友榜等已知墙内容。指定用户时核对返回身份，不输出未知顶层字段及原始状态诊断；缺失或 null 内容原样保留。时长单位未经官方合同证明，`duration_unit=null`，不擅自换算为秒。账户轮换和总时限规则同最近播放；HTTP 响应为 `no-store`。
+
+QQ 音响力读取：`GET /v1/extensions/qq/sound-power/{section}?account=personal`；section 为 `detail`（等级与今日听歌）、`hugevip-rule`（会员等级规则）、`friends`（好友听歌榜）、`medals`（勋章入口）、`tasks`（任务模块）。SDK 为 `sound_power(SoundPowerQuery, account)`，能力 `sound_power`。好友榜接收 `offset=0`、`limit=10`（1–100）、`last_uin`、`rankno=0`，后两者保留官方续页含义；不将它们转换成统一 offset 分页。勋章接收可选 `encrypted_uin`；任务接收 `activity_id`（默认 `1nsAQf`）和逗号分隔 `module_ids`（默认 `Z1jtHy7`，1–16 个不重复 ID）。拒绝其他分支参数；这些命名入口只读取，不执行点赞、隐私设置或任务上报。要求所选账户或调用方凭据，返回已脱敏的原生成功数据，不推断权益或任务完成状态；业务拒绝、登录失效及超时返回统一错误，HTTP 全部 `no-store`。
+
+### B站用户空间动态
+
+只读入口 `GET /v1/bilibili/users/{uid}/dynamics?account=personal` 复用已有服务端 B站账户登录态，返回 `data.items` 和 `data.authenticated=true`。必须显式指定服务器账户别名；不接受调用方凭据。当前只读取上游首页，不提供历史翻页或动态写入。支持视频、文字、图片、专栏、转发与直播推荐的已知展示字段，跳过不支持的条目类型；结果不声明覆盖全部动态。成功与失败均按敏感请求处理。
